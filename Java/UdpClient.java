@@ -3,8 +3,11 @@ import java.io.InputStreamReader;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
-public class UdpClient {
+public class
+UdpClient {
 
     public static void main(String[] args) throws Exception {
 
@@ -16,6 +19,8 @@ public class UdpClient {
 
             return;
         }
+
+        Map<String, String> registry = new ConcurrentHashMap<>();
 
         String ownName = args[0];
         int ownPort = Integer.parseInt(args[1]);
@@ -132,6 +137,81 @@ public class UdpClient {
             }
 
             // =================================================
+            // REGISTER
+            // =================================================
+            else if (input.startsWith("register ")) {
+
+                String[] parts = input.split(" ", 4);
+
+                if (parts.length != 4) {
+                    System.out.println("Usage: register <name> <ip> <port>");
+                    continue;
+                }
+
+                String name = parts[1];
+                String ip = parts[2];
+                String port = parts[3];
+
+                registry.put(name, ip + ":" + port);
+
+                System.out.println("Registriert: " + name + " -> " + ip + ":" + port);
+            }
+
+            // CLIENT LIST
+            else if (input.equals("clientlist")) {
+
+                if (registry.isEmpty()) {
+                    System.out.println("Keine Clients registriert.");
+                } else {
+                    System.out.println("Registrierte Clients:");
+
+                    for (Map.Entry<String, String> entry : registry.entrySet()) {
+                        System.out.println("- " + entry.getKey() + " -> " + entry.getValue());
+                    }
+                }
+            }
+
+            // SEND ALL
+            else if (input.startsWith("sendall ")) {
+
+                String message = input.substring(8);
+
+                if (registry.isEmpty()) {
+                    System.out.println("Keine Clients registriert.");
+                    continue;
+                }
+
+                String finalMessage = ownName + " (broadcast): " + message;
+                byte[] data = finalMessage.getBytes("UTF-8");
+
+                for (Map.Entry<String, String> entry : registry.entrySet()) {
+
+                    try {
+                        String value = entry.getValue(); // ip:port
+                        String[] parts = value.split(":");
+
+                        String ip = parts[0];
+                        int port = Integer.parseInt(parts[1]);
+
+                        DatagramPacket packet = new DatagramPacket(
+                                data,
+                                data.length,
+                                InetAddress.getByName(ip),
+                                port
+                        );
+
+                        socket.send(packet);
+
+                    } catch (Exception e) {
+                        System.out.println("Fehler beim Senden an " + entry.getKey());
+                        e.printStackTrace();
+                    }
+                }
+
+                System.out.println("Nachricht an alle Clients gesendet.");
+            }
+
+            // =================================================
             // EXIT
             // =================================================
 
@@ -149,9 +229,10 @@ public class UdpClient {
             else {
 
                 System.out.println("Befehle:");
-                System.out.println(
-                        "send <ip> <port> <message>"
-                );
+                System.out.println("send <ip> <port> <message>");
+                System.out.println("register <name> <ip> <port>");
+                System.out.println("clientlist");
+                System.out.println("sendall <message>");
                 System.out.println("exit");
             }
         }
